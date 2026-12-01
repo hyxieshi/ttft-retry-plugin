@@ -1,0 +1,85 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: windows
+            goarch: amd64
+            runner: windows-latest
+          - goos: linux
+            goarch: amd64
+            runner: ubuntu-22.04
+          - goos: darwin
+            goarch: arm64
+            runner: macos-14
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+
+      - name: install mingw (windows)
+        if: matrix.goos == 'windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: mingw-w64-ucrt-x86_64-gcc
+
+      - name: build c-shared
+        shell: bash
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          case "$GOOS" in
+            windows) EXT=dll ; export PATH="/c/msys64/ucrt64/bin:$PATH" ;;
+            darwin)  EXT=dylib ;;
+            *)       EXT=so ;;
+          esac
+          export CGO_ENABLED=1
+          go build -buildmode=c-shared -trimpath -ldflags "-s -w" -o "ttft-retry.$EXT" .
+          # the store installer requires the dynamic library at the zip root
+          zip -j "ttft-retry_${VERSION}_${GOOS}_${GOARCH}.zip" "ttft-retry.$EXT"
+          unzip -l "ttft-retry_${VERSION}_${GOOS}_${GOARCH}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: "*.zip"
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pkg-*
+          merge-multiple: true
+      - name: checksums
+        run: |
+          sha256sum ttft-retry_*.zip > checksums.txt
+          cat checksums.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ttft-retry_*.zip
+            checksums.txt
+          generate_release_notes: true
+          fail_on_unmatched_files: true

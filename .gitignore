@@ -1,0 +1,15 @@
+# build artifacts
+build/
+release-kit/dist/
+*.old
+*.dll.h
+.gocache/
+
+# local test output
+_test/requests.log
+_test/verify-result.json
+
+# editor / os
+.vscode/
+.idea/
+Thumbs.db

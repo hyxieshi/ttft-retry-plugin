@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "plugins": [
+    {
+      "id": "ttft-retry",
+      "name": "TTFT First-Token Retry",
+      "description": "Drops and re-sends streaming requests whose first token is late, keeping the prefix cache intact. Upstreams are picked from services already configured in the gateway.",
+      "author": "hyxieshi",
+      "version": "0.2.3",
+      "repository": "https://github.com/hyxieshi/ttft-retry-plugin",
+      "logo": "https://raw.githubusercontent.com/hyxieshi/ttft-retry-plugin/main/logo.png",
+      "homepage": "https://github.com/hyxieshi/ttft-retry-plugin",
+      "license": "MIT",
+      "tags": ["Scheduler"]
+    }
+  ]
+}

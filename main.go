@@ -79,7 +79,7 @@ import (
 const (
 	abiVersion    uint32 = 1
 	pluginID             = "ttft-retry"
-	pluginVersion        = "0.2.5"
+	pluginVersion        = "0.2.6"
 
 	// pluginAuthor / pluginRepository identify the release source used by
 	// the plugin store installer. Keep in sync with registry.json entries.

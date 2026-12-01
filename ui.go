@@ -590,6 +590,10 @@ dd{margin:0;color:var(--dd);word-break:break-all}
 .preset:hover{color:var(--hover-fg);border-color:var(--hover-border)}
 .preset.active{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
 .preset-sum{font-size:11px;color:var(--faint);margin:0 0 18px}
+.log-scroll{max-height:360px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--scroll) transparent}
+.log-scroll::-webkit-scrollbar{width:8px;height:8px}
+.log-scroll::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:4px}
+.log-scroll thead th{position:sticky;top:0;background:var(--card);z-index:1}
 @media(max-width:640px){.half{grid-template-columns:1fr}.svc-wrap{grid-template-columns:1fr}.svc-nav{position:static;flex-direction:row;flex-wrap:wrap}.tab{padding:7px 12px;font-size:12px}}
 </style>`
 
@@ -633,7 +637,7 @@ func renderConsolePage(query url.Values) string {
 <title>TTFT 首字重试</title>` + consoleStyle + themeBootstrap + `</head><body><div class="wrap">
 <div class="head-row"><h1>TTFT 首字重试</h1>
 <div class="theme-seg" id="theme-seg" title="主题：自动=跟随宿主/系统"><button type="button" data-v="auto">自动</button><button type="button" data-v="dark">暗</button><button type="button" data-v="light">亮</button></div></div>
-<div class="sub">首字迟迟不来的请求会被整条丢弃后原样重发（同一个上游、同一份请求体，前缀缓存不丢）；第一个字节一到就锁定这一条连接，不再切换。上游不在此保存：全部实时取自网关已配置的服务，在「接管模型」里勾选即可。</div>`)
+<div class="sub">首字超时即丢弃重发，首个字节到达后锁定连接。上游与凭据全部取自网关已配置的服务。</div>`)
 
 	if notice != "" {
 		builder.WriteString(`<div class="notice ok">` + htmlEscape(notice) + `</div>`)
@@ -660,7 +664,7 @@ func renderConsolePage(query url.Values) string {
 </nav>
 <div class="tabpanel` + tabActive(activeTab, "tab-models") + `" id="tab-models">` + renderServicesCard(cfg) + `
 <div class="actions">
-<button class="primary" type="submit">保存并立即生效</button>
+<button class="primary" type="submit">保存</button>
 </div>
 </div>
 <div class="tabpanel` + tabActive(activeTab, "tab-policy") + `" id="tab-policy">
@@ -673,16 +677,16 @@ func renderConsolePage(query url.Values) string {
 </div>
 <div class="preset-sum" id="preset-sum"></div>
 <div class="grid">
-<div><label>首字超时（毫秒）</label><input type="number" name="first_byte_ms" min="500" max="600000" step="500" value="` + fmt.Sprint(int(cfg.firstByte/time.Millisecond)) + `"><div class="hint">超过这个时间没等到第一个字节就丢弃重发</div></div>
-<div><label>最多尝试次数</label><input type="number" name="max_attempts" min="1" max="10" value="` + fmt.Sprint(cfg.maxAttempts) + `"><div class="hint">默认 3 次</div></div>
-<div><label>总时间预算（毫秒）</label><input type="number" name="total_ms" min="1000" max="1800000" step="1000" value="` + fmt.Sprint(int(cfg.totalBudget/time.Millisecond)) + `"><div class="hint">所有尝试加起来的上限，最后一次尝试会吃满剩余预算</div></div>
-<div><label>提交前静默（毫秒）</label><input type="number" name="commit_after_ms" min="0" max="60000" step="100" value="` + fmt.Sprint(int(cfg.commitAfter/time.Millisecond)) + `"><div class="hint">这么久还没数据才开始给客户端发保活注释</div></div>
-<div><label>保活间隔（毫秒）</label><input type="number" name="keepalive_ms" min="500" max="60000" step="500" value="` + fmt.Sprint(int(cfg.keepAlive/time.Millisecond)) + `"><div class="hint">防止客户端自己先超时</div></div>
+<div><label>首字超时（毫秒）</label><input type="number" name="first_byte_ms" min="500" max="600000" step="500" value="` + fmt.Sprint(int(cfg.firstByte/time.Millisecond)) + `"><div class="hint">超过即丢弃重发</div></div>
+<div><label>最多尝试次数</label><input type="number" name="max_attempts" min="1" max="10" value="` + fmt.Sprint(cfg.maxAttempts) + `"><div class="hint">含首次</div></div>
+<div><label>总时间预算（毫秒）</label><input type="number" name="total_ms" min="1000" max="1800000" step="1000" value="` + fmt.Sprint(int(cfg.totalBudget/time.Millisecond)) + `"><div class="hint">所有尝试的总上限</div></div>
+<div><label>提交前静默（毫秒）</label><input type="number" name="commit_after_ms" min="0" max="60000" step="100" value="` + fmt.Sprint(int(cfg.commitAfter/time.Millisecond)) + `"><div class="hint">超过此时长才发保活</div></div>
+<div><label>保活间隔（毫秒）</label><input type="number" name="keepalive_ms" min="500" max="60000" step="500" value="` + fmt.Sprint(int(cfg.keepAlive/time.Millisecond)) + `"><div class="hint">保活注释间隔</div></div>
 </div>
 <div class="check"><input type="checkbox" id="debug" name="debug" ` + checked(cfg.debug) + `><label for="debug">输出调试日志</label></div>
 <div class="actions">
-<button class="primary" type="submit">保存并立即生效</button>
-<button class="ghost" type="submit" formaction="/v0/resource/plugins/` + pluginID + `/reset">恢复 config.yaml 默认值</button>
+<button class="primary" type="submit">保存</button>
+<button class="ghost" type="submit" formaction="/v0/resource/plugins/` + pluginID + `/reset">恢复默认值</button>
 </div>
 </div>
 </div>
@@ -699,9 +703,9 @@ func renderConsolePage(query url.Values) string {
 
 	builder.WriteString(`<div class="card"><h2>最近事件</h2>`)
 	if len(events) == 0 {
-		builder.WriteString(`<div class="sub" style="margin:0">还没有事件。等第一个走插件的请求。</div>`)
+		builder.WriteString(`<div class="hint" style="margin:0">暂无事件</div>`)
 	} else {
-		builder.WriteString(`<table><thead><tr><th style="width:88px">时间</th><th style="width:60px">请求</th><th style="width:110px">类型</th><th>说明</th></tr></thead><tbody>`)
+		builder.WriteString(`<div class="log-scroll"><table><thead><tr><th style="width:88px">时间</th><th style="width:60px">请求</th><th style="width:110px">类型</th><th>说明</th></tr></thead><tbody>`)
 		for idx := len(events) - 1; idx >= 0; idx-- {
 			event := events[idx]
 			ridLabel := "—"
@@ -711,34 +715,28 @@ func renderConsolePage(query url.Values) string {
 			fmt.Fprintf(&builder, `<tr><td class="mono">%s</td><td class="mono">%s</td><td>%s</td><td class="mono">%s</td></tr>`,
 				event.At.Format("15:04:05"), ridLabel, htmlEscape(event.Kind), htmlEscape(event.Detail))
 		}
-		builder.WriteString(`</tbody></table>`)
+		builder.WriteString(`</tbody></table></div>`)
 	}
 	builder.WriteString(`</div>
 </div>`)
 
 	builder.WriteString(`<div class="tabpanel` + tabActive(activeTab, "tab-about") + `" id="tab-about">
-<div class="card"><h2>当前生效配置</h2><dl>`)
-	if len(cfg.upstreams) == 0 {
-		builder.WriteString(`<dt>上游</dt><dd>未勾选任何网关服务 —— 插件不会接管任何请求</dd>`)
-	}
-	for _, upstream := range cfg.upstreams {
-		builder.WriteString(`<dt>上游 ` + htmlEscape(upstream.label()) + `<br><span style="color:var(--faint);font-size:11px">网关服务勾选</span></dt><dd class="mono">` +
-			`首字: ` + fmt.Sprint(upstream.firstByteOr(cfg.firstByte)/time.Millisecond) + `ms<br>模型: ` + htmlEscape(modelsSummary(upstream.Models)) + `</dd>`)
-	}
-	builder.WriteString(`
+<div class="card"><h2>关于</h2><dl>
+<dt>已接管</dt><dd class="mono">` + func() string {
+		if len(cfg.upstreams) == 0 {
+			return "（未勾选任何网关服务）"
+		}
+		parts := make([]string, 0, len(cfg.upstreams))
+		for _, upstream := range cfg.upstreams {
+			parts = append(parts, upstream.label()+" · "+modelsSummary(upstream.Models)+" · 首字 "+fmt.Sprint(upstream.firstByteOr(cfg.firstByte)/time.Millisecond)+"ms")
+		}
+		return strings.Join(parts, "<br>")
+	}() + `</dd>
 <dt>插件启用</dt><dd>` + boolLabel(routeEnabled.Load()) + `</dd>
+<dt>版本</dt><dd class="mono">` + htmlEscape(pluginVersion) + `</dd>
 <dt>设置文件</dt><dd class="mono">` + htmlEscape(settingsOnFile) + `</dd>
 <dt>网关配置</dt><dd class="mono">` + htmlEscape(configFilePath()) + `</dd>
-<dt>插件版本</dt><dd class="mono">` + htmlEscape(pluginVersion) + `</dd>
-</dl></div>`)
-
-	builder.WriteString(`<div class="card"><h2>支持</h2><dl>
-<dt>协议</dt><dd>OpenAI 兼容的 <code>POST {base_url}/chat/completions</code>（含流式 SSE）</dd>
-<dt>凭据</dt><dd>插件本身不保存任何 base_url 或 API Key —— 全部实时取自网关配置里被勾选的服务，网关改了这里自动跟着改</dd>
-<dt>接管方式</dt><dd>在「接管模型」勾选 服务::模型；勾选行同时覆盖别名与上游模型名两个客户端名（如 deepseek-v4.1 与 deepseek-v4.1-flash）</dd>
-<dt>相关接口</dt><dd class="mono">GET /v0/resource/plugins/` + pluginID + `/state<br>GET /v0/resource/plugins/` + pluginID + `/log</dd>
-</dl>
-</div>
+</dl></div>
 </div>`)
 
 	builder.WriteString(`<script>
@@ -833,11 +831,11 @@ func renderConsolePage(query url.Values) string {
     refreshPicks();
   })();
   var PRESETS={
-    conservative:{label:'保守：首字等 30s，最多 2 次尝试，尽量不丢弃请求。适合长文本、可接受等待的场景。',
+    conservative:{label:'保守：首字 30s 丢弃，最多 2 次。',
       first_byte_ms:30000,max_attempts:2,total_ms:120000,commit_after_ms:3000,keepalive_ms:8000},
-    balanced:{label:'均衡（推荐）：首字等 15-20s，最多 3 次尝试，兼顾延迟与成功率。',
+    balanced:{label:'均衡（推荐）：首字 15s 丢弃，最多 3 次。',
       first_byte_ms:15000,max_attempts:3,total_ms:80000,commit_after_ms:2500,keepalive_ms:5000},
-    aggressive:{label:'激进：首字 8s 没来就丢弃重发，最多 4 次尝试。适合交互式短请求，最坏情况更早报错。',
+    aggressive:{label:'激进：首字 8s 丢弃，最多 4 次，更早报错。',
       first_byte_ms:8000,max_attempts:4,total_ms:60000,commit_after_ms:2000,keepalive_ms:3000}
   };
   var FIELDS=['first_byte_ms','max_attempts','total_ms','commit_after_ms','keepalive_ms'];
@@ -858,7 +856,7 @@ func renderConsolePage(query url.Values) string {
     var sum=document.getElementById('preset-sum');
     if(!sum){return;}
     if(active==='custom'){
-      sum.textContent='自定义：手动调整下面任意数值（不会被预设覆盖）。';
+      sum.textContent='自定义：手动数值，不会被预设覆盖。';
     }else{
       sum.textContent=PRESETS[active].label;
     }
@@ -922,7 +920,7 @@ func renderServicesCard(cfg pluginConfig) string {
 	var builder strings.Builder
 	builder.WriteString(`<div class="card"><h2>从网关服务接管</h2>`)
 	if len(services) == 0 {
-		builder.WriteString(`<div class="sub" style="margin:0 0 4px">没有读取到网关服务（config.yaml 的 openai-compatibility 段为空或不可读）—— 插件不会接管任何请求。</div>`)
+		builder.WriteString(`<div class="hint" style="margin:0 0 4px">未读取到网关服务，不会接管任何请求。</div>`)
 		builder.WriteString(`</div>`)
 		return builder.String()
 	}
@@ -984,10 +982,10 @@ func renderServicesCard(cfg pluginConfig) string {
 		if idx == active {
 			activeClass = " active"
 		}
-		fmt.Fprintf(&builder, `<div class="svc-panel%s" id="svc-%d"><div class="up-head"><strong>%s<span class="tag">%d 个模型</span></strong><span class="hint" style="margin:0">%s（由网关托管）</span></div>`,
+		fmt.Fprintf(&builder, `<div class="svc-panel%s" id="svc-%d"><div class="up-head"><strong>%s<span class="tag">%d 个模型</span></strong><span class="hint" style="margin:0">%s（凭据由网关托管）</span></div>`,
 			activeClass, idx, htmlEscape(service.Name), len(service.Models), keyHint)
 		if len(service.Models) == 0 {
-			builder.WriteString(`<div class="hint" style="margin:0">该服务没有配置模型，无法勾选。</div>`)
+			builder.WriteString(`<div class="hint" style="margin:0">此服务未配置模型</div>`)
 		} else {
 			builder.WriteString(`<table><thead><tr><th style="width:64px">接管</th><th>客户端模型名</th><th>转发给上游</th><th>说明</th></tr></thead><tbody>`)
 			for _, model := range service.Models {
@@ -1001,7 +999,7 @@ func renderServicesCard(cfg pluginConfig) string {
 				fmt.Fprintf(&builder, `<tr><td><input type="checkbox" class="svc-pick" name="pick" value="%s" %s></td><td class="mono">%s</td><td class="mono">%s</td><td class="hint" style="margin:0">%s</td></tr>`,
 					htmlEscape(pick), checked(isPicked), htmlEscape(client), htmlEscape(model.Name), status)
 			}
-			builder.WriteString(`</tbody></table>`)
+			builder.WriteString(`</tbody></table></div>`)
 		}
 		builder.WriteString(`</div>`)
 	}

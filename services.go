@@ -79,7 +79,7 @@ func parseCompatServices() []compatService {
 		return nil
 	}
 	var (
-		services   []compatService
+		services    []compatService
 		blockIndent = -1
 		itemIndent  = -1 // indent of the "- base-url:" lines
 		cur         *compatService

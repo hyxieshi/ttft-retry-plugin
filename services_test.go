@@ -2,32 +2,60 @@ package main
 
 import (
 	"os"
-	"strings"
+	"path/filepath"
 	"testing"
 )
 
-// TestParseCompatServicesAgainstRealConfig points the parser at the live
-// gateway config.yaml (skipped when absent) and checks the expected services,
-// then resolves a pick end-to-end.
-func TestParseCompatServicesAgainstRealConfig(t *testing.T) {
-	candidates := []string{
-		`E:\tools\EasyCLIProxyAPI\EasyCLIProxyAPI-v0.3.59-Windows-amd64\cpa-core\config.yaml`,
-	}
-	var path string
-	for _, candidate := range candidates {
-		if _, errStat := os.Stat(candidate); errStat == nil {
-			path = candidate
-			break
-		}
-	}
-	if path == "" {
-		t.Skip("gateway config.yaml not present")
+// fixtureConfig is a self-contained gateway config used by the parser tests.
+// It mirrors the shape the gateway GUI writes, with placeholder values only:
+// tests must never depend on, or contain, a real deployment's config.
+const fixtureConfig = `port: 8317
+openai-compatibility:
+  - name: "acme"
+    base-url: "https://acme.example/v1"
+    headers:
+      x-demo-session: "demo-session"
+    keys:
+      - api-key: "demo-key-alpha"
+        weight: 1
+      - api-key: "demo-key-beta"
+        weight: 1
+    models:
+      - name: "demo-model-raw"
+        alias: "demo-model"
+  - name: "second"
+    base-url: "https://second.example/v1"
+    api-key: "demo-key-second"
+    models:
+      - "plain-a"
+      - "plain-b"
+      - "plain-c"
+      - "plain-d"
+      - "plain-e"
+  - name: "disabled-svc"
+    base-url: "https://disabled.example/v1"
+    disabled: true
+    models:
+      - name: "disabled-model"
+`
+
+// writeFixtureConfig points the plugin at a temporary config file so the test
+// does not read anything from the machine it runs on.
+func writeFixtureConfig(t *testing.T) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if errWrite := os.WriteFile(path, []byte(fixtureConfig), 0o600); errWrite != nil {
+		t.Fatalf("write fixture: %v", errWrite)
 	}
 	t.Setenv("TTFT_RETRY_CONFIG", path)
+}
+
+func TestParseCompatServices(t *testing.T) {
+	writeFixtureConfig(t)
 
 	services := parseCompatServices()
-	if len(services) == 0 {
-		t.Fatalf("no services parsed")
+	if len(services) != 2 {
+		t.Fatalf("want 2 enabled services, got %d: %+v", len(services), services)
 	}
 	byName := map[string]compatService{}
 	for _, service := range services {
@@ -35,43 +63,49 @@ func TestParseCompatServicesAgainstRealConfig(t *testing.T) {
 		t.Logf("service %q url=%s key=%s headers=%v models=%d", service.Name, service.BaseURL, maskSecret(service.APIKey), service.Headers, len(service.Models))
 	}
 
-	zhen, ok := byName["zhen"]
+	acme, ok := byName["acme"]
 	if !ok {
-		t.Fatalf("service zhen missing")
+		t.Fatalf("service acme missing")
 	}
-	if zhen.BaseURL != "https://opencode.ai/inference/go/openai/v1" {
-		t.Errorf("zhen base_url = %q", zhen.BaseURL)
+	if acme.BaseURL != "https://acme.example/v1" {
+		t.Errorf("acme base_url = %q", acme.BaseURL)
 	}
-	if !strings.HasPrefix(zhen.APIKey, "oc_sk_") {
-		t.Errorf("zhen api key not parsed correctly (len=%d)", len(zhen.APIKey))
+	if acme.APIKey != "demo-key-alpha" {
+		t.Errorf("acme should take the first key, got %q", maskSecret(acme.APIKey))
 	}
-	if zhen.Headers["x-opencode-session"] != "zhangzheng" {
-		t.Errorf("zhen headers = %v", zhen.Headers)
+	if acme.Headers["x-demo-session"] != "demo-session" {
+		t.Errorf("acme headers = %v", acme.Headers)
 	}
-	if len(zhen.Models) != 1 || zhen.Models[0].Alias != "deepseek-v4.1" || zhen.Models[0].Name != "deepseek-v4.1-flash" {
-		t.Errorf("zhen models = %+v", zhen.Models)
+	if len(acme.Models) != 1 || acme.Models[0].Alias != "demo-model" || acme.Models[0].Name != "demo-model-raw" {
+		t.Errorf("acme models = %+v", acme.Models)
 	}
 
-	if _, ok := byName["火山"]; ok {
-		t.Errorf("disabled service 火山 should be skipped")
+	if _, okDisabled := byName["disabled-svc"]; okDisabled {
+		t.Errorf("disabled service should be skipped")
 	}
-	mytoken, ok := byName["mytoken"]
+
+	second, ok := byName["second"]
 	if !ok {
-		t.Fatalf("service mytoken missing")
+		t.Fatalf("service second missing")
 	}
-	if !strings.HasPrefix(mytoken.APIKey, "sk-") {
-		t.Errorf("mytoken should take the first key, got %q", maskSecret(mytoken.APIKey))
+	if second.APIKey != "demo-key-second" {
+		t.Errorf("second api key not parsed (len=%d)", len(second.APIKey))
 	}
-	if len(mytoken.Models) != 5 {
-		t.Errorf("mytoken models = %+v", mytoken.Models)
+	if len(second.Models) != 5 {
+		t.Errorf("second models = %+v", second.Models)
 	}
-	for _, model := range mytoken.Models {
+	for _, model := range second.Models {
 		if model.clientName() != model.Name {
 			t.Errorf("bare model clientName mismatch: %+v", model)
 		}
 	}
+}
 
-	upstreams, notes := upstreamsFromPicks([]string{"zhen::deepseek-v4.1"})
+func TestUpstreamsFromPicksAndMerge(t *testing.T) {
+	writeFixtureConfig(t)
+	parseCompatServices() // warm the config path resolution used by the picks
+
+	upstreams, notes := upstreamsFromPicks([]string{"acme::demo-model"})
 	if len(notes) != 0 {
 		t.Fatalf("unexpected notes: %v", notes)
 	}
@@ -79,36 +113,46 @@ func TestParseCompatServicesAgainstRealConfig(t *testing.T) {
 		t.Fatalf("want 1 synthesized upstream, got %d", len(upstreams))
 	}
 	synthesized := upstreams[0]
-	if !synthesized.fromService || synthesized.Name != "zhen" {
+	if !synthesized.fromService || synthesized.Name != "acme" {
 		t.Errorf("synthesized = %+v", synthesized)
 	}
-	if synthesized.Models["deepseek-v4.1"] != "deepseek-v4.1-flash" || synthesized.Models["deepseek-v4.1-flash"] != "deepseek-v4.1-flash" {
+	if synthesized.BaseURL != "https://acme.example/v1" {
+		t.Errorf("synthesized base_url = %q", synthesized.BaseURL)
+	}
+	if synthesized.Models["demo-model"] != "demo-model-raw" || synthesized.Models["demo-model-raw"] != "demo-model-raw" {
 		t.Errorf("synthesized models = %v", synthesized.Models)
 	}
-	if synthesized.Headers["x-opencode-session"] != "zhangzheng" {
+	if synthesized.Headers["x-demo-session"] != "demo-session" {
 		t.Errorf("synthesized headers = %v", synthesized.Headers)
 	}
 
 	// Unresolvable picks produce notes, not panics.
-	_, notes = upstreamsFromPicks([]string{"nope::x", "zhen::gone", "garbage"})
+	_, notes = upstreamsFromPicks([]string{"nope::x", "acme::gone", "garbage"})
 	if len(notes) != 3 {
 		t.Fatalf("want 3 notes, got %v", notes)
 	}
 
 	// Merge: synthesized wins on key overlap, manual keeps the rest.
 	manual := newUpstream("manual")
-	manual.BaseURL = "https://example.invalid"
-	manual.Models["deepseek-v4.1"] = "shadowed"
+	manual.BaseURL = "https://manual.example/v1"
+	manual.Models["demo-model"] = "shadowed"
 	manual.Models["other-model"] = "kept"
 	merged := mergeUpstreams([]upstreamConfig{manual}, upstreams)
 	if len(merged) != 2 {
 		t.Fatalf("merged = %d", len(merged))
 	}
 	cfg := pluginConfig{upstreams: merged}
-	if upstream, mapped, ok := lookupUpstream(cfg, "deepseek-v4.1"); !ok || !upstream.fromService || mapped != "deepseek-v4.1-flash" {
+	if upstream, mapped, ok := lookupUpstream(cfg, "demo-model"); !ok || !upstream.fromService || mapped != "demo-model-raw" {
 		t.Errorf("synthesized must win overlap: %+v %v", upstream, mapped)
 	}
 	if upstream, mapped, ok := lookupUpstream(cfg, "other-model"); !ok || upstream.fromService || mapped != "kept" {
 		t.Errorf("manual must keep uncovered models: %+v %v", upstream, mapped)
+	}
+}
+
+func TestParseCompatServicesMissingFile(t *testing.T) {
+	t.Setenv("TTFT_RETRY_CONFIG", filepath.Join(t.TempDir(), "absent.yaml"))
+	if services := parseCompatServices(); len(services) != 0 {
+		t.Fatalf("missing config should yield no services, got %d", len(services))
 	}
 }

@@ -3,16 +3,16 @@ chcp 65001 >nul
 setlocal
 
 rem Usage: deploy.cmd [cpa-core-dir]
-rem Default target is the EasyCLIProxyAPI install on this machine.
+rem Default target is ../cpa-core next to this repository, or pass one as the first argument.
 rem
 rem The host loads a plugin DLL by file name + version suffix, so a new version
 rem (v<version>.dll) hot-reloads without restarting the gateway. Keep the old
 rem file untouched: the running process still maps it.
 
-set "VERSION=0.2.2"
+set "VERSION=0.2.4"
 
 set "CORE=%~1"
-if "%CORE%"=="" set "CORE=E:\tools\EasyCLIProxyAPI\EasyCLIProxyAPI-v0.3.59-Windows-amd64\cpa-core"
+if "%CORE%"=="" set "CORE=%~dp0..\cpa-core"
 
 set "PLUGDIR=%CORE%\plugins\windows\amd64"
 set "SRC=%~dp0build\ttft-retry-v%VERSION%.dll"

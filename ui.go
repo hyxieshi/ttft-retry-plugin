@@ -461,18 +461,17 @@ func currentStateJSON() []byte {
 	hijack, dropped, retried, failed, served, events := pluginMetrics.snapshot()
 	upstreams := make([]map[string]any, 0, len(cfg.upstreams))
 	for _, upstream := range cfg.upstreams {
-		// No base_url / api_key here: the state endpoint must never echo
-		// credentials, even masked. Authorization headers are filtered too.
-		headers := make(map[string]string, len(upstream.Headers))
-		for key, value := range upstream.Headers {
-			if strings.EqualFold(key, "authorization") || strings.EqualFold(key, "x-api-key") {
-				continue
-			}
-			headers[key] = value
+		// No base_url / api_key / header values here: the state endpoint must
+		// never echo credentials or routing hints, even masked. Only the header
+		// names are reported so operators can tell a service is configured.
+		headerNames := make([]string, 0, len(upstream.Headers))
+		for key := range upstream.Headers {
+			headerNames = append(headerNames, key)
 		}
+		sort.Strings(headerNames)
 		upstreams = append(upstreams, map[string]any{
 			"name":          upstream.label(),
-			"headers":       headers,
+			"header_names":  headerNames,
 			"models":        upstream.Models,
 			"first_byte_ms": int(upstream.FirstByte / time.Millisecond),
 			"insecure":      upstream.Insecure,
@@ -919,8 +918,8 @@ func renderServicesCard(cfg pluginConfig) string {
 		if idx == active {
 			activeClass = " active"
 		}
-		fmt.Fprintf(&builder, `<div class="svc-panel%s" id="svc-%d"><div class="up-head"><strong>%s<span class="tag">%s</span></strong><span class="hint" style="margin:0">%s</span></div>`,
-			activeClass, idx, htmlEscape(service.Name), htmlEscape(service.BaseURL), htmlEscape(keyHint))
+		fmt.Fprintf(&builder, `<div class="svc-panel%s" id="svc-%d"><div class="up-head"><strong>%s<span class="tag">%d 个模型</span></strong><span class="hint" style="margin:0">%s（由网关托管）</span></div>`,
+			activeClass, idx, htmlEscape(service.Name), len(service.Models), keyHint)
 		if len(service.Models) == 0 {
 			builder.WriteString(`<div class="hint" style="margin:0">该服务没有配置模型，无法勾选。</div>`)
 		} else {

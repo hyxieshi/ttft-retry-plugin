@@ -637,7 +637,7 @@ func renderConsolePage(query url.Values) string {
 <title>TTFT 首字重试</title>` + consoleStyle + themeBootstrap + `</head><body><div class="wrap">
 <div class="head-row"><h1>TTFT 首字重试</h1>
 <div class="theme-seg" id="theme-seg" title="主题：自动=跟随宿主/系统"><button type="button" data-v="auto">自动</button><button type="button" data-v="dark">暗</button><button type="button" data-v="light">亮</button></div></div>
-<div class="sub">首字超时即丢弃重发，首个字节到达后锁定连接。上游与凭据全部取自网关已配置的服务。</div>`)
+<div class="sub">首字超时即丢弃重发，首个字节到达后锁定连接。上游取自网关已配置的服务。</div>`)
 
 	if notice != "" {
 		builder.WriteString(`<div class="notice ok">` + htmlEscape(notice) + `</div>`)
@@ -974,16 +974,12 @@ func renderServicesCard(cfg pluginConfig) string {
 	}
 	builder.WriteString(`</div><div class="svc-panels" id="svc-panels">`)
 	for idx, service := range services {
-		keyHint := "无密钥"
-		if strings.TrimSpace(service.APIKey) != "" {
-			keyHint = "已配密钥"
-		}
 		activeClass := ""
 		if idx == active {
 			activeClass = " active"
 		}
-		fmt.Fprintf(&builder, `<div class="svc-panel%s" id="svc-%d"><div class="up-head"><strong>%s<span class="tag">%d 个模型</span></strong><span class="hint" style="margin:0">%s（凭据由网关托管）</span></div>`,
-			activeClass, idx, htmlEscape(service.Name), len(service.Models), keyHint)
+		fmt.Fprintf(&builder, `<div class="svc-panel%s" id="svc-%d"><div class="up-head"><strong>%s<span class="tag">%d 个模型</span></strong></div>`,
+			activeClass, idx, htmlEscape(service.Name), len(service.Models))
 		if len(service.Models) == 0 {
 			builder.WriteString(`<div class="hint" style="margin:0">此服务未配置模型</div>`)
 		} else {
@@ -1005,7 +1001,7 @@ func renderServicesCard(cfg pluginConfig) string {
 	}
 	builder.WriteString(`</div></div>`)
 	builder.WriteString(`<noscript><style>.svc-nav{display:none}.svc-panel{display:block}</style></noscript>`)
-	builder.WriteString(`<div class="hint">勾选即由本插件直连该服务做首字超时重试（实时沿用它的 base_url / API Key / 请求头，插件本身不保存任何凭据）。网关里改了该服务的配置，插件热重载后自动跟上；服务被删掉时对应勾选会失效并在日志里提示。点顶部「已勾选」标签上的 × 可移除对应勾选，改完点「保存并立即生效」。</div>`)
+	builder.WriteString(`<div class="hint">勾选即由本插件直连该服务做首字超时重试。网关里改了服务配置会自动跟上；服务被删掉时对应勾选失效并在日志里提示。点顶部「已勾选」里的 × 可移除，改完点「保存」。</div>`)
 	builder.WriteString(`</div>`)
 	return builder.String()
 }

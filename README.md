@@ -6,8 +6,7 @@
 - 插件 ID `ttft-retry`，当前版本 `0.2.6`，目标宿主 CLIProxyAPI v8.1.3（ABI 1 / schema 1）
 - 跑在网关进程内，随网关启停，不占端口、不需要守护进程
 - 只接管你在控制台勾选的「服务::模型」，其他模型行为与未装插件完全一致
-- 不保存任何 base_url / API Key：上游、密钥、请求头全部实时取自网关 `config.yaml` 里已配置的
-  OpenAI 兼容服务
+- 上游取自网关 `config.yaml` 里已配置的 OpenAI 兼容服务，在控制台勾选即接管
 
 ```text
 agent ──► CPA(8317) ──► [插件 ttft-retry] ──► 上游（如 https://opencode.ai/inference/go/openai/v1）
@@ -67,7 +66,7 @@ plugins:
 
 顶部 自动 / 暗 / 亮 三档主题，默认跟随宿主。
 
-JSON 快照：`.../v0/resource/plugins/ttft-retry/state`，不含凭据，可直接轮询。
+JSON 快照：`.../v0/resource/plugins/ttft-retry/state`，可直接轮询。
 
 页面保存落盘在 `<cpa-core>\ttft-retry-settings.json`，内容只有策略参数和 `picks` 勾选清单。
 优先级：该文件 > `config.yaml` 的插件块；点「恢复默认值」或删掉该文件即回到配置文件的值。

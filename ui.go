@@ -584,6 +584,12 @@ dd{margin:0;color:var(--dd);word-break:break-all}
 .tab.active{background:var(--pill-bg);border-color:var(--pill-bg);color:var(--pill-fg);font-weight:600}
 .tabpanel{display:none}
 .tabpanel.active{display:block}
+.presets{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px}
+.presets .lab{font-size:12px;color:var(--sub);margin-right:2px}
+.preset{background:var(--tab-bg);border:1px solid var(--line);color:var(--sub);padding:6px 14px;font-size:12px;border-radius:999px;font-weight:500}
+.preset:hover{color:var(--hover-fg);border-color:var(--hover-border)}
+.preset.active{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
+.preset-sum{font-size:11px;color:var(--faint);margin:0 0 18px}
 @media(max-width:640px){.half{grid-template-columns:1fr}.svc-wrap{grid-template-columns:1fr}.svc-nav{position:static;flex-direction:row;flex-wrap:wrap}.tab{padding:7px 12px;font-size:12px}}
 </style>`
 
@@ -659,6 +665,13 @@ func renderConsolePage(query url.Values) string {
 </div>
 <div class="tabpanel` + tabActive(activeTab, "tab-policy") + `" id="tab-policy">
 <div class="card"><h2>重试策略</h2>
+<div class="presets" id="presets"><span class="lab">预设</span>
+<button class="preset" type="button" data-preset="conservative">保守</button>
+<button class="preset" type="button" data-preset="balanced">均衡（推荐）</button>
+<button class="preset" type="button" data-preset="aggressive">激进</button>
+<button class="preset" type="button" data-preset="custom">自定义</button>
+</div>
+<div class="preset-sum" id="preset-sum"></div>
 <div class="grid">
 <div><label>首字超时（毫秒）</label><input type="number" name="first_byte_ms" min="500" max="600000" step="500" value="` + fmt.Sprint(int(cfg.firstByte/time.Millisecond)) + `"><div class="hint">超过这个时间没等到第一个字节就丢弃重发</div></div>
 <div><label>最多尝试次数</label><input type="number" name="max_attempts" min="1" max="10" value="` + fmt.Sprint(cfg.maxAttempts) + `"><div class="hint">默认 3 次</div></div>
@@ -819,6 +832,59 @@ func renderConsolePage(query url.Values) string {
     });
     refreshPicks();
   })();
+  var PRESETS={
+    conservative:{label:'保守：首字等 30s，最多 2 次尝试，尽量不丢弃请求。适合长文本、可接受等待的场景。',
+      first_byte_ms:30000,max_attempts:2,total_ms:120000,commit_after_ms:3000,keepalive_ms:8000},
+    balanced:{label:'均衡（推荐）：首字等 15-20s，最多 3 次尝试，兼顾延迟与成功率。',
+      first_byte_ms:15000,max_attempts:3,total_ms:80000,commit_after_ms:2500,keepalive_ms:5000},
+    aggressive:{label:'激进：首字 8s 没来就丢弃重发，最多 4 次尝试。适合交互式短请求，最坏情况更早报错。',
+      first_byte_ms:8000,max_attempts:4,total_ms:60000,commit_after_ms:2000,keepalive_ms:3000}
+  };
+  var FIELDS=['first_byte_ms','max_attempts','total_ms','commit_after_ms','keepalive_ms'];
+  var forcedCustom=false;
+  function presetButtons(){return [].slice.call(document.querySelectorAll('.preset'));}
+  function detectPreset(){
+    for(var key in PRESETS){
+      if(!Object.prototype.hasOwnProperty.call(PRESETS,key)){continue;}
+      var p=PRESETS[key],same=true;
+      FIELDS.forEach(function(f){ if(String(form.elements[f].value)!==String(p[f])){same=false;} });
+      if(same){return key;}
+    }
+    return 'custom';
+  }
+  function syncPresetUI(){
+    var active=forcedCustom?'custom':detectPreset();
+    presetButtons().forEach(function(b){b.classList.toggle('active',b.getAttribute('data-preset')===active);});
+    var sum=document.getElementById('preset-sum');
+    if(!sum){return;}
+    if(active==='custom'){
+      sum.textContent='自定义：手动调整下面任意数值（不会被预设覆盖）。';
+    }else{
+      sum.textContent=PRESETS[active].label;
+    }
+  }
+  presetButtons().forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var key=btn.getAttribute('data-preset');
+      if(key==='custom'){
+        forcedCustom=true;
+        syncPresetUI();
+        var first=form.elements['first_byte_ms'];
+        if(first&&first.focus){first.focus();}
+        return;
+      }
+      var p=PRESETS[key];
+      if(!p){return;}
+      forcedCustom=false;
+      FIELDS.forEach(function(f){form.elements[f].value=p[f];});
+      syncPresetUI();
+    });
+  });
+  FIELDS.forEach(function(f){
+    var el=form.elements[f];
+    if(el){el.addEventListener('input',function(){forcedCustom=true;syncPresetUI();});}
+  });
+  syncPresetUI();
   form.addEventListener('submit',function(ev){
     var debugEl=document.getElementById('debug');
     var picks=[].slice.call(document.querySelectorAll('.svc-pick:checked')).map(function(el){return el.value;});

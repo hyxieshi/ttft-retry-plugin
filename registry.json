@@ -6,7 +6,7 @@
       "name": "TTFT First-Token Retry",
       "description": "Drops and re-sends streaming requests whose first token is late, keeping the prefix cache intact. Upstream services are picked from those already configured in the gateway; the plugin never stores credentials.",
       "author": "hyxieshi",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "repository": "https://github.com/hyxieshi/ttft-retry-plugin",
       "logo": "https://raw.githubusercontent.com/hyxieshi/ttft-retry-plugin/main/logo.png",
       "homepage": "https://github.com/hyxieshi/ttft-retry-plugin",

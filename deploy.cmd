@@ -9,7 +9,7 @@ rem The host loads a plugin DLL by file name + version suffix, so a new version
 rem (v<version>.dll) hot-reloads without restarting the gateway. Keep the old
 rem file untouched: the running process still maps it.
 
-set "VERSION=0.2.4"
+set "VERSION=0.2.5"
 
 set "CORE=%~1"
 if "%CORE%"=="" set "CORE=%~dp0..\cpa-core"

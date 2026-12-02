@@ -4,7 +4,7 @@ setlocal
 cd /d "%~dp0"
 
 rem Bump this together with pluginVersion in main.go.
-set "VERSION=0.2.7"
+set "VERSION=0.2.8"
 
 set "CC=C:\msys64\ucrt64\bin\gcc.exe"
 set "CGO_ENABLED=1"

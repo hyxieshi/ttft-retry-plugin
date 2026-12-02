@@ -995,7 +995,7 @@ func renderServicesCard(cfg pluginConfig) string {
 				fmt.Fprintf(&builder, `<tr><td><input type="checkbox" class="svc-pick" name="pick" value="%s" %s></td><td class="mono">%s</td><td class="mono">%s</td><td class="hint" style="margin:0">%s</td></tr>`,
 					htmlEscape(pick), checked(isPicked), htmlEscape(client), htmlEscape(model.Name), status)
 			}
-			builder.WriteString(`</tbody></table></div>`)
+			builder.WriteString(`</tbody></table>`)
 		}
 		builder.WriteString(`</div>`)
 	}
